@@ -4,7 +4,8 @@ A daily planner that shows the one thing to do right now, and turns a brain dump
 
 - **Now:** what to do, and the first small step. Each block you finish lights up a stone.
 - **Dump:** ramble, and it becomes tasks with a day and time.
-- **Setup:** make your own blocks, days and bedtime.
+- **Plans changed:** say what's different today, check what it heard, and the rest of the day moves around it.
+- **Setup:** describe your life in your own words, or make your own blocks, days and bedtime.
 - **Private:** everything stays on your device. No account, no tracking, no server.
 
 ## Put it on your own iPhone
