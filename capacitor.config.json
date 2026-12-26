@@ -1,0 +1,7 @@
+{
+  "appId": "com.dropoutcollective.rhythm",
+  "appName": "Rhythm",
+  "webDir": "www",
+  "backgroundColor": "#0b0a10",
+  "ios": { "contentInset": "never", "backgroundColor": "#0b0a10" }
+}

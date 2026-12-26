@@ -1,0 +1,21 @@
+{
+  "name": "rhythm",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/native.js --bundle --minify --format=iife --outfile=www/native.js",
+    "ios": "npm run build && cap sync ios && cap open ios",
+    "web": "npx --yes http-server www -p 8080"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8",
+    "@capacitor/ios": "^8",
+    "@capacitor/local-notifications": "^8",
+    "@capacitor/preferences": "^8",
+    "@capacitor/share": "^8"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8",
+    "esbuild": "^0.28.2"
+  }
+}
