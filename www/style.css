@@ -76,3 +76,4 @@ nav a{font-size:15px}
 @media(min-width:900px){.rg{grid-template-columns:1fr 1fr;column-gap:36px}}
 #ltext,#ctext{font-size:18px}
 .stack>label.got{display:flex;gap:12px;font-size:16px}
+#sky button.opt[aria-pressed=true]{background:#fff;color:#0b0a10}

@@ -14,6 +14,7 @@ const $=i=>document.getElementById(i),fmt=(k,o)=>dt(k).toLocaleDateString('en-US
 A block: {id, t: title, c: 'body'|'work'|'music'|'calm', step: first small step, days: [0-6, 0 is Sunday], len: minutes,
  when: 'morning' (in order after waking) | 'flex' (first gap between from and to) | 'set' (starts at `at`),
  min: shortest useful length, hard: never outside from-to, prep: {t, len} before a set block, sub: small note,
+ list: things inside the block, mode: 'all' do every one | 'any' pick one of them,
  alt: 'YYYY-MM-DD' runs every other week counted from that date, always: also on days off, count: show in weekly counts}
 Times are minutes after midnight and go past 1440 for the small hours of the same day. */
 const S={days:{},items:{},meta:{}};let typed=false;const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -77,12 +78,14 @@ async function nudges(){if(!N||!S.meta.setup)return;const l=[],c=clock();
 let sel=null,tab='now',fill=false;
 const tick='<i><svg viewBox="0 0 24 24"><path d="M4 12l6 6L20 6"/></svg></i>';
 const items=k=>Object.entries(S.items).map(([id,v])=>({id,...v})).filter(v=>v.kind===k).sort((a,b)=>(a.at||0)-(b.at||0));
+// general blocks: what's inside, and which one was picked today
+const inside=id=>blk(id)?.list?.length?blk(id).list:null,anyOf=id=>!!inside(id)&&blk(id).mode==='any',picked=(k,id)=>anyOf(id)?S.days[k]?.pick?.[id]:null;
 const steps=id=>[...items('project'),...items('idea').map(v=>({...v,step:v.t}))].filter(p=>p.slot===id);
 const item=id=>S.items[String(id).replace(/^[th]-/,'')];
 const first=id=>id==='wind'?'Write down everything in your head, then put the phone across the room.':id.startsWith('p-')?'Get everything ready before it starts.':blk(id)?.step||item(id)?.step||'Just start. Five minutes counts.';
 function timeline(k){const P=plan(k),c=clock(),done=S.days[k]?.done||{},cur=c.k===k?current(P,c.m,done):null,rough=!exact();
  const row=b=>{const now=cur?.id===b.id&&cur.s===b.s,past=k<c.k||(k===c.k&&b.e<=c.m&&!rough),d=done[b.id];
- return`<li class="${b.c==='open'?'open ':''}${now?'now ':''}${past?'past ':''}${d?'done':''}"><time>${!rough||b.h?T(b.s):''}</time><div class="b" ${b.c!=='open'?`style="background:var(--${b.c});color:var(--${b.c}t)"`:''}><b>${esc(b.t)}</b><span>${b.sub?esc(b.sub)+', ':''}${rough&&!b.h?'about ':''}${dur(b.e-b.s)}${now?', now':''}</span></div>${b.c==='open'?'<span></span>':`<button class="ck" data-done="${esc(b.id)}" data-k="${k}" aria-pressed="${!!d}" aria-label="Done: ${esc(b.t)}">${tick}</button>`}</li>`};
+ return`<li class="${b.c==='open'?'open ':''}${now?'now ':''}${past?'past ':''}${d?'done':''}"><time>${!rough||b.h?T(b.s):''}</time><div class="b" ${b.c!=='open'?`style="background:var(--${b.c});color:var(--${b.c}t)"`:''}><b>${esc(b.t)}${picked(k,b.id)?': '+esc(picked(k,b.id)):''}</b>${inside(b.id)&&!picked(k,b.id)?`<span style="display:block">${anyOf(b.id)?'Pick one: ':''}${esc(inside(b.id).join(', '))}</span>`:''}<span>${b.sub?esc(b.sub)+', ':''}${rough&&!b.h?'about ':''}${dur(b.e-b.s)}${now?', now':''}</span></div>${b.c==='open'?'<span></span>':`<button class="ck" data-done="${esc(b.id)}" data-k="${k}" aria-pressed="${!!d}" aria-label="Done: ${esc(b.t)}">${tick}</button>`}</li>`};
  const miss=P.missed.length?`<p class="soft" style="padding-top:12px">No room today, so skip it guilt-free: ${esc(P.missed.join(', '))}.</p>`:'';
  if(rough)return`<div class="rg">${chunks(P).map(w=>{const l=w.l.filter(b=>b.c!=='open');return`<section><h3>${shortT(w.s)} to ${shortT(w.e)}</h3>${l.length?`<ul class="tl">${l.map(row).join('')}</ul>`:'<p class="soft">Nothing planned. Free time.</p>'}</section>`}).join('')}</div><p class="soft" style="padding-top:14px">Asleep by ${T(P.bed)}.</p>${miss}`;
  return`<ul class="tl" style="--r:${Math.ceil((P.blocks.length+1)/2)}">${P.blocks.map(row).join('')}<li><time>${T(P.bed)}</time><div class="b"><b>Asleep</b></div><span></span></li></ul>${miss}`}
@@ -100,8 +103,10 @@ function sky(){const c=clock(),P=plan(c.k),done=S.days[c.k]?.done||{},m=c.m;
  else if(!b){h='You’re ahead';first1=exact()?'That block is done. Take the break.':`Everything until ${shortT(wn?.e??m)} is done. Take the break.`}
  else if(b.c==='open'){h='Open time';first1='Free time, for real. If you want to use it, here’s an easy one:';const p=items('project').find(p=>p.step);if(p)sub=`<ul><li>${esc(p.step)} <span class="small">(${esc(p.t)})</span></li></ul>`;else first1='Free time, for real. Nothing is due.'}
  else{h=b.t;first1=first(id);
-  const s=steps(id).filter(p=>p.step).slice(0,3);if(s.length)sub=`<ul>${s.map(p=>`<li>${esc(p.step)}</li>`).join('')}</ul>`;
-  if(blk(id)?.when==='morning'){const n=items('todo').filter(v=>v.at>Date.now()-648e5&&v.day>=c.k);if(n.length)sub=`<p><b>Last night’s dump is already on your schedule:</b></p><ul>${n.slice(0,4).map(v=>`<li>${esc(v.t)}, ${when(v)}</li>`).join('')}</ul>`}
+  if(anyOf(id)){const p=picked(c.k,id);first1=p?`${p} it is. Five minutes counts.`:'Pick one. Any of them counts.';sub=`<div class="row" role="group" aria-label="Pick one">${inside(id).map(x=>`<button class="alt opt" data-pick="${esc(x)}" data-b="${esc(id)}" data-k="${c.k}" aria-pressed="${x===p}">${esc(x)}</button>`).join('')}</div>`}
+  else if(inside(id))sub=`<ul>${inside(id).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+  const s=anyOf(id)?[]:steps(id).filter(p=>p.step).slice(0,3);if(s.length)sub+=`<ul>${s.map(p=>`<li>${esc(p.step)}</li>`).join('')}</ul>`;
+  if(blk(id)?.always){const n=items('todo').filter(v=>v.at>Date.now()-648e5&&v.day>=c.k);if(n.length)sub=`<p><b>Last night’s dump is already on your schedule:</b></p><ul>${n.slice(0,4).map(v=>`<li>${esc(v.t)}, ${when(v)}</li>`).join('')}</ul>`}
   btn+=`<button data-done="${esc(id)}" data-k="${c.k}">Done</button>`}
  const foc=b&&['work','music'].includes(b.c)&&blk(id)?.when!=='set'||id==='open';
  const fg=document.createElement('div');
@@ -140,7 +145,7 @@ function draw(){
    return`<button data-day="${k}" aria-pressed="${k===sel}"><b>${fmt(k,{weekday:'short'})} ${dt(k).getDate()}</b><span>${l.join(', ')}</span></button>`}).join('');
   $('dname').textContent=fmt(sel,{weekday:'long',month:'long',day:'numeric'});$('dnote').textContent=opt(sel).note||'';
   $('day').innerHTML=timeline(sel)+settings(sel,'w-');
-  const CT=BL().filter(b=>(b.count??b.c!=='calm')&&b.days.length).map(b=>[b.id,esc(b.t),ds.filter(k=>dayOn(b,k)).length]).filter(x=>x[2]);$('cth').hidden=!CT.length;$('counts').innerHTML=CT.map(([id,n,g])=>{const v=ds.filter(k=>S.days[k]?.done?.[id]).length;return`<div><span>${n}</span><i><u style="width:${Math.min(100,v/g*100)}%"></u></i><span>${v} of ${g}</span></div>`}).join('')}
+  const CT=BL().filter(b=>(b.count??b.c!=='calm')&&b.days.length).map(b=>[b.id,esc(b.t),ds.filter(k=>dayOn(b,k)).length]).filter(x=>x[2]);$('cth').hidden=!CT.length;$('counts').innerHTML=CT.map(([id,n,g])=>{const v=ds.filter(k=>S.days[k]?.done?.[id]).length;return`<div><span>${n}</span><i><u style="width:${Math.min(100,v/g*100)}%"></u></i><span>${v} of ${g}</span></div>`}).join('')+BL().filter(b=>anyOf(b.id)).flatMap(b=>b.list.map(x=>[x,ds.filter(k=>S.days[k]?.done?.[b.id]&&S.days[k]?.pick?.[b.id]===x).length])).filter(x=>x[1]).map(([x,n])=>`<p class="soft">${esc(x)} in your free blocks: ${n} ${n===1?'time':'times'}</p>`).join('')}
  if(tab==='dump-it'){
   const raw=items('inbox');$('raw').innerHTML=raw.length&&!sorting?`<div class="item"><p>${esc(raw.map(v=>v.t).join(' ').slice(0,200))}</p><div class="row"><button class="go" data-sort>Sort this into my schedule</button></div></div>`:'';
   const op=n=>[...new Set([15,30,45,60,90,120,180,240,n])].sort((a,b)=>a-b).map(x=>`<option value="${x}"${x===n?' selected':''}>${dur(x)}</option>`).join('');
@@ -213,6 +218,9 @@ let woke='';const wake1=()=>{if(!S.meta.setup)return;const k=clock().k;if(woke!=
 /* ---------- setup ---------- */
 const DAY=['S','M','T','W','T','F','S'],ALL=[0,1,2,3,4,5,6],WK=[1,2,3,4,5];
 const PRESETS=[
+['Get ready',{t:'Get ready',c:'calm',step:'Start with your teeth.',days:ALL,len:45,when:'morning',list:['Brush teeth','Shower','Eat'],mode:'all'}],
+['Free time with options',{t:'Free time',c:'music',step:'Pick one.',days:ALL,len:90,min:30,when:'flex',from:720,to:1200,list:['Draw','Music','Skate'],mode:'any'}],
+['Draw',{t:'Draw',c:'music',step:'Grab any paper. Draw what’s in front of you.',days:ALL,len:20,when:'flex',from:1020,to:1500}],
 ['Work or school',{t:'Work or school',c:'work',step:'Bag, keys, water. Go.',days:WK,len:480,when:'set',at:540}],
 ['Work out',{t:'Work out',c:'body',step:'Shoes on. One set counts.',days:[1,3,5],len:45,when:'morning'}],
 ['Run',{t:'Run',c:'body',step:'Shoes on and step outside. Keep it easy.',days:[2,4,6],len:30,when:'flex',from:360,to:1260}],
@@ -233,7 +241,7 @@ const lens=v=>[...new Set([5,10,15,20,25,30,35,45,60,75,90,120,150,180,240,300,3
 const dayWord=b=>(b.days.length===7?'Every day':b.days.length?b.days.map(d=>DN[d]).join(', '):'Off')+(b.alt?', every other week':'');
 function drawSetup(){const u=U();$('uwake').value=tv(u.wake);$('ubed').value=tv(u.bed);$('nudge').hidden=!N;$('unudge').checked=!!u.nudge;$('uexact').checked=!!u.exact;
  $('blocks').innerHTML=BL().map((b,i)=>{const f=(n)=>`id="b${i}-${n}" data-bf="${n}" data-b="${esc(b.id)}"`;return`<details class="blk" id="blk-${esc(b.id)}"><summary><i style="background:var(--${b.c==='calm'?'soft':b.c})"></i><div><b>${esc(b.t)}</b><span>${dayWord(b)}, ${b.when==='set'?T(b.at)+', ':''}${dur(b.len)}</span></div></summary><div class="stack">
- <label>Name<input ${f('t')} value="${esc(b.t)}" maxlength="60"></label><label>First small step<input ${f('step')} value="${esc(b.step)}" maxlength="140" placeholder="The tiniest way to start"></label>
+ <label>Name<input ${f('t')} value="${esc(b.t)}" maxlength="60"></label><label>First small step<input ${f('step')} value="${esc(b.step)}" maxlength="140" placeholder="The tiniest way to start"></label><label>What’s inside (optional, separate with commas)<input ${f('list')} value="${esc((b.list||[]).join(', '))}" maxlength="300" placeholder="Brush teeth, shower, eat"></label>${b.list?.length?`<label>How it works<select ${f('mode')}>${sopt([['all','Do all of them'],['any','Pick one']],b.mode||'all')}</select></label>`:''}
  <div class="chips" role="group" aria-label="Days">${ALL.map(d=>`<label><input type="checkbox" id="b${i}-d${d}" data-bd="${d}" data-b="${esc(b.id)}"${b.days.includes(d)?' checked':''} aria-label="${DN[d]}"><span>${DAY[d]}</span></label>`).join('')}</div>
  <div class="form" style="padding:0"><label>When<select ${f('when')}>${sopt(WHEN,b.when)}</select></label>${b.when==='set'?`<label>Starts at<input type="time" ${f('at')} value="${tv(b.at??720)}"></label>`:''}${b.when==='flex'?`<label>Not before<input type="time" ${f('from')} value="${tv(b.from??720)}"></label><label>Done by<input type="time" ${f('to')} value="${tv(b.to??1440)}"></label>`:''}<label>How long<select ${f('len')}>${sopt(lens(b.len),b.len)}</select></label><label>Kind<select ${f('c')}>${sopt(COL,b.c)}</select></label></div>
  <div class="row">${i?`<button data-up="${esc(b.id)}">Move up</button>`:''}<button class="plain" data-del="${esc(b.id)}">Delete</button></div></div></details>`}).join('')}
@@ -241,7 +249,7 @@ const setup=fn=>edit('meta','setup',fn),one=(id,fn)=>setup(u=>{const b=u.blocks.
 let lost=null;
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(d.bd)one(d.b,b=>{const n=+d.bd;b.days=b.days.includes(n)?b.days.filter(x=>x!==n):[...b.days,n].sort()});
- else if(d.bf)one(d.b,b=>{const f=d.bf;if(['at','from','to'].includes(f)){if(t.value)b[f]=small(mins(t.value))}else if(f==='len'){b.len=+t.value;if(b.min>b.len)b.min=b.len}else if(f==='t')b.t=t.value.trim()||b.t;else b[f]=t.value;
+ else if(d.bf)one(d.b,b=>{const f=d.bf;if(['at','from','to'].includes(f)){if(t.value)b[f]=small(mins(t.value))}else if(f==='len'){b.len=+t.value;if(b.min>b.len)b.min=b.len}else if(f==='t')b.t=t.value.trim()||b.t;else if(f==='list'){b.list=t.value.split(',').map(x=>x.trim()).filter(Boolean).slice(0,12);b.mode??='all'}else b[f]=t.value;
   if(b.when==='set')b.at??=720;if(b.when==='flex'){b.from??=720;b.to??=1440;if(b.to<=b.from)b.to=Math.min(b.from+Math.max(b.len,60),1620)}});
  else if(t.id==='uwake'&&t.value)setup(u=>{u.wake=mins(t.value)});else if(t.id==='ubed'&&t.value)setup(u=>{u.bed=late(mins(t.value))});
  else if(t.id==='uexact')setup(u=>{u.exact=t.checked});
@@ -258,6 +266,10 @@ $('sform').onsubmit=e=>{e.preventDefault();const base=[{id:'chill',t:'Wake up sl
  edit('meta','setup',u=>{Object.assign(u,{v:1,wake:mins($('swake').value),bed:late(mins($('sbed').value)),nudge:false,blocks:[...base,...pick.filter(b=>b.when==='morning'),...pick.filter(b=>b.when==='set'),...eat,...pick.filter(b=>b.when==='flex')]})});
  goals.forEach((g,i)=>edit('items',uid()+i,v=>Object.assign(v,{t:g.t,kind:'project',step:'',at:Date.now()+i,slot:(pick.find(b=>b.t===(g.of||'Side project'))||{}).id||''})));if(todos.length)file(todos.flatMap(t=>local1(t.x).slice(0,1).map(z=>({...z,type:'todo'}))),uid());lifeR=null;route()};
 function restore(text,msg){let d;try{d=JSON.parse(text)}catch{}const say=t=>{$(msg).textContent=t};
+ if(d?.rhythm&&isO(d.add)){const ok=b=>b&&/^[\w-]+$/.test(b.id)&&typeof b.t==='string'&&Array.isArray(b.days)&&b.len>0&&COL.some(c=>c[0]===b.c)&&WHEN.some(w=>w[0]===b.when)&&(!b.list||b.list.every(x=>typeof x==='string')),A=d.add;
+  if(!S.meta.setup)return say('Set up Rhythm first, then add this.');if(!Array.isArray(A.blocks)||!A.blocks.every(ok))return say('That isn’t a Rhythm file. Nothing changed.');
+  setup(u=>{const rm=new Set(A.remove||[]);u.blocks=u.blocks.filter(b=>!rm.has(b.id));for(const{after,...b}of A.blocks){const i=u.blocks.findIndex(x=>x.id===b.id);if(i>=0){u.blocks[i]=b;continue}const j=u.blocks.findIndex(x=>x.id===after);u.blocks.splice(j<0?u.blocks.length:j+1,0,b);for(const t of u.tpl||[])t.b[b.id]??={on:true}}});
+  return say(`Added. ${A.blocks.map(b=>b.t).join(', ')} ${A.blocks.length>1?'are':'is'} in your week, and everything else stayed the same.`)}
  if(!d?.rhythm||!isO(d.meta?.setup)||!Array.isArray(d.meta.setup.blocks)||!d.meta.setup.blocks.every(b=>b&&typeof b.id==='string'&&/^[\w-]+$/.test(b.id)&&typeof b.t==='string'&&Array.isArray(b.days)&&b.len>0&&COL.some(c=>c[0]===b.c)&&WHEN.some(w=>w[0]===b.when)))return say('That isn’t a Rhythm file. Nothing changed.');
  load(d);keep();say('Restored.');$('btext').value='';route();nudges()}
 $('bcopy').onclick=async()=>{const t=JSON.stringify({rhythm:1,...S});try{if(N)await N.share(t);else await navigator.clipboard.writeText(t);$('bmsg').textContent=N?'':'Copied. Paste it somewhere safe.'}catch{$('btext').value=t;$('bmsg').textContent='Copy it from the box above.'}};
@@ -403,7 +415,8 @@ function route(){const fresh=!S.meta.setup,h=location.hash.slice(1);tab=fresh?'s
  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));document.activeElement?.blur?.();draw();scrollTo(0,0)}
 addEventListener('hashchange',route);
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.done)edit('days',d.k,v=>{v.done??={};if(v.done[d.done])delete v.done[d.done];else v.done[d.done]=1});
+ if(d.done)edit('days',d.k,v=>{v.done??={};const on=!v.done[d.done],p=picked(d.k,d.done),twin=p&&BL().find(x=>x.id!==d.done&&x.t.toLowerCase()===p.toLowerCase());if(on)v.done[d.done]=1;else delete v.done[d.done];if(twin){if(on)v.done[twin.id]=1;else delete v.done[twin.id]}});
+ else if(d.pick)edit('days',d.k,v=>{v.pick??={};if(v.pick[d.b]===d.pick)delete v.pick[d.b];else v.pick[d.b]=d.pick});
  else if(d.go)location.hash=d.go;
  else if(d.day){sel=d.day;draw();$('dname').scrollIntoView({block:'start'})}
  else if('timer'in d){try{ac??=new AudioContext();ac.resume()}catch{}tm={end:Date.now()+15e5};local('rhythm-timer',tm);N?.timer(new Date(tm.end)).catch(()=>{});timer()}
